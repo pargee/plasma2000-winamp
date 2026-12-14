@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "pargee"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Classic Winamp 2.x / Plasma2000 media player widget with MPRIS2 controls and live PipeWire FFT spectrum visualizer",
+        "EnabledByDefault": true,
+        "Icon": "plasma2000-winamp",
+        "Id": "org.plasma2000.winamp",
+        "License": "GPL-3.0-or-later",
+        "Name": "Plasma2000 Winamp",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
