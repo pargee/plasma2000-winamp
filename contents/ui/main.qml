@@ -69,10 +69,10 @@ PlasmoidItem {
     }
 
     // Extended metadata from MPRIS2 (populated by tracklist.py)
-    property string trackYear: ""
-    property string trackGenre: ""
-    property int trackNumber: 0
-    property string trackAppleUrl: ""
+    readonly property string trackYear: queue.snapshot.currentMeta?.year || ""
+    readonly property string trackGenre: queue.snapshot.currentMeta?.genre || ""
+    readonly property int trackNumber: queue.snapshot.currentMeta?.trackNumber || 0
+    readonly property string trackAppleUrl: queue.snapshot.currentMeta?.appleUrl || ""
 
     property bool showRemaining: false
     property real trackPosition: 0
@@ -86,13 +86,13 @@ PlasmoidItem {
     property int _fftMissCount: 0
 
     // MPRIS2 TrackList queue
-    property var queueTracks: []
-    property bool queueSupported: false
-    property string queueTotalText: "0:00"
-    property bool queueLoading: false
+    readonly property var queueTracks: queue.snapshot.tracks || []
+    readonly property bool queueSupported: queue.snapshot.supported === true
+    readonly property string queueTotalText: queue.snapshot.totalText || "0:00"
+    readonly property bool queueLoading: queue.loading
 
     // Winamp 2.95 Media Library (ML) state
-    property bool mlLoading: false
+    readonly property bool mlLoading: searchRequest.loading || albumRequest.loading
     property var searchAlbums: []
     property var searchSongs: []
     property var recentAlbums: []
@@ -103,14 +103,6 @@ PlasmoidItem {
     readonly property string fftUrl: "http://127.0.0.1:18975/fft"
     readonly property string fftScriptPath: {
         var u = Qt.resolvedUrl("../scripts/fft_worker.py").toString();
-        return u.indexOf("file://") === 0 ? u.slice(7) : u;
-    }
-    readonly property string tracklistScriptPath: {
-        var u = Qt.resolvedUrl("../scripts/tracklist.py").toString();
-        return u.indexOf("file://") === 0 ? u.slice(7) : u;
-    }
-    readonly property string libraryScriptPath: {
-        var u = Qt.resolvedUrl("../scripts/library.py").toString();
         return u.indexOf("file://") === 0 ? u.slice(7) : u;
     }
 
@@ -163,6 +155,7 @@ PlasmoidItem {
     }
 
     onPlayerChanged: {
+        queue.reset();
         if (player) {
             player.updatePosition();
             trackPosition = Number(player.position || 0);
@@ -293,22 +286,17 @@ PlasmoidItem {
     // --- MPRIS2 TrackList Queue + Extended Metadata ---
     function refreshQueue() {
         if (!hasPlayer) {
-            queueTracks = [];
-            queueSupported = false;
-            queueTotalText = "0:00";
+            queue.reset();
             return;
         }
-        queueLoading = true;
-        var hint = String(player.identity || "sidra").toLowerCase();
-        var cmd = "timeout -k 2 10 python3 " + shellQuote(tracklistScriptPath) + " list " + shellQuote(hint);
-        if (queueSource.connectedSources.indexOf(cmd) === -1) queueSource.connectSource(cmd);
+        const hint = String(player.identity || "sidra").toLowerCase();
+        queue.submit({ action: "list", hint });
     }
 
     function jumpToTrack(trackId) {
         if (!trackId) return;
         var hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
-        runShell("timeout -k 2 10 python3 " + shellQuote(tracklistScriptPath) + " goto " + shellQuote(trackId) + " " + shellQuote(hint));
-        queueSyncDelay.restart();
+        playRequest.submit({ action: "goto", track: trackId, hint });
     }
 
     Timer {
@@ -322,31 +310,24 @@ PlasmoidItem {
     function searchCatalog(query) {
         var q = String(query || "").trim();
         if (!q) return;
-        mlLoading = true;
-        var cmd = "timeout -k 2 15 python3 " + shellQuote(libraryScriptPath) + " search " + shellQuote(q);
-        if (mlSearchSource.connectedSources.indexOf(cmd) === -1) mlSearchSource.connectSource(cmd);
+        searchRequest.submit({ action: "search", query: q });
     }
 
     function inspectAlbum(albumObj) {
         if (!albumObj || !albumObj.id) return;
         selectedAlbum = albumObj;
         selectedAlbumTracks = [];
-        mlLoading = true;
-        var cmd = "timeout -k 2 15 python3 " + shellQuote(libraryScriptPath) + " album " + shellQuote(albumObj.id);
-        if (mlAlbumSource.connectedSources.indexOf(cmd) === -1) mlAlbumSource.connectSource(cmd);
+        albumRequest.submit({ action: "album", id: albumObj.id });
     }
 
     function openAppleUrl(url) {
         if (!url) return;
-        var hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
-        runShell("timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " open " + shellQuote(url) + " " + shellQuote(hint));
-        queueSyncDelay.restart();
+        const hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
+        playRequest.submit({ action: "open", url, hint });
     }
 
-    function loadRecentLibrary(filterText) {
-        var f = String(filterText || "").trim();
-        var cmd = "timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " history-list " + shellQuote(f);
-        if (mlHistorySource.connectedSources.indexOf(cmd) === -1) mlHistorySource.connectSource(cmd);
+    function loadRecentLibrary() {
+        historyRequest.submit({ action: "recent" });
     }
 
     // Reactive pinned-status helpers so ★ Pin buttons reflect live state immediately
@@ -372,16 +353,12 @@ PlasmoidItem {
 
     function togglePinSong(songObj) {
         if (!songObj || !songObj.title) return;
-        var payload = Object.assign({ kind: "song" }, songObj);
-        var cmd = "timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " pin-toggle " + shellQuote(JSON.stringify(payload));
-        if (mlHistorySource.connectedSources.indexOf(cmd) === -1) mlHistorySource.connectSource(cmd);
+        historyRequest.submit({ action: "pin", item: Object.assign({}, songObj, { kind: "song" }) });
     }
 
     function togglePinAlbum(albumObj) {
         if (!albumObj || !albumObj.album) return;
-        var payload = Object.assign({ kind: "album" }, albumObj);
-        var cmd = "timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " pin-toggle " + shellQuote(JSON.stringify(payload));
-        if (mlHistorySource.connectedSources.indexOf(cmd) === -1) mlHistorySource.connectSource(cmd);
+        historyRequest.submit({ action: "pin", item: Object.assign({}, albumObj, { kind: "album" }) });
     }
 
     // --- Live PipeWire FFT Visualizer (Loopback HTTP) ---
@@ -471,78 +448,51 @@ PlasmoidItem {
         onNewData: function(sourceName, data) { disconnectSource(sourceName); }
     }
 
-    Plasma5Support.DataSource {
-        id: queueSource
-        engine: "executable"
-        connectedSources: []
-        onNewData: function(sourceName, data) {
-            disconnectSource(sourceName);
-            root.queueLoading = false;
-            var out = (data["stdout"] || "").trim();
-            if (!out) return;
-            try {
-                var parsed = JSON.parse(out);
-                root.queueSupported = parsed.supported === true;
-                root.queueTracks = parsed.tracks || [];
-                root.queueTotalText = parsed.totalText || "0:00";
-                var cm = parsed.currentMeta || {};
-                root.trackYear = cm.year || "";
-                root.trackGenre = cm.genre || "";
-                root.trackNumber = cm.trackNumber || 0;
-                root.trackAppleUrl = cm.appleUrl || "";
-            } catch (e) {}
+    component Request: HelperRequest {
+        id: request
+        instanceId: Plasmoid.id
+        source: Plasma5Support.DataSource {
+            engine: "executable"
+            connectedSources: []
+            onNewData: function(name, data) {
+                disconnectSource(name);
+                request.finish(data);
+            }
         }
     }
 
-    Plasma5Support.DataSource {
-        id: mlSearchSource
-        engine: "executable"
-        connectedSources: []
-        onNewData: function(sourceName, data) {
-            disconnectSource(sourceName);
-            root.mlLoading = false;
-            var out = (data["stdout"] || "").trim();
-            if (!out) return;
-            try {
-                var parsed = JSON.parse(out);
-                root.searchAlbums = parsed.albums || [];
-                root.searchSongs = parsed.songs || [];
-            } catch (e) {}
+    Request { id: queue; channel: "queue" }
+
+    Request {
+        id: playRequest
+        channel: "play"
+        onCompleted: queueSyncDelay.restart()
+    }
+
+    Request {
+        id: searchRequest
+        channel: "search"
+        onCompleted: function(result) {
+            root.searchAlbums = result.albums || [];
+            root.searchSongs = result.songs || [];
         }
     }
 
-    Plasma5Support.DataSource {
-        id: mlAlbumSource
-        engine: "executable"
-        connectedSources: []
-        onNewData: function(sourceName, data) {
-            disconnectSource(sourceName);
-            root.mlLoading = false;
-            var out = (data["stdout"] || "").trim();
-            if (!out) return;
-            try {
-                var parsed = JSON.parse(out);
-                if (parsed.album && parsed.album.album) {
-                    root.selectedAlbum = parsed.album;
-                }
-                root.selectedAlbumTracks = parsed.tracks || [];
-            } catch (e) {}
+    Request {
+        id: albumRequest
+        channel: "album"
+        onCompleted: function(result) {
+            if (result.album?.album) root.selectedAlbum = result.album;
+            root.selectedAlbumTracks = result.tracks || [];
         }
     }
 
-    Plasma5Support.DataSource {
-        id: mlHistorySource
-        engine: "executable"
-        connectedSources: []
-        onNewData: function(sourceName, data) {
-            disconnectSource(sourceName);
-            var out = (data["stdout"] || "").trim();
-            if (!out) return;
-            try {
-                var parsed = JSON.parse(out);
-                root.recentAlbums = parsed.albums || [];
-                root.recentSongs = parsed.songs || [];
-            } catch (e) {}
+    Request {
+        id: historyRequest
+        channel: "history"
+        onCompleted: function(result) {
+            root.recentAlbums = result.albums || [];
+            root.recentSongs = result.songs || [];
         }
     }
 
@@ -561,7 +511,7 @@ PlasmoidItem {
     Component.onCompleted: {
         syncVisualizerWorker();
         refreshQueue();
-        loadRecentLibrary("");
+        loadRecentLibrary();
         updateTooltip();
         startupSyncTimer.start();
     }

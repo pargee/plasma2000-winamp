@@ -18,6 +18,14 @@ ColumnLayout {
     property bool recentAlbumsView: true
     property bool inAlbumDetail: false
 
+    // Filter one cached result instead of starting a helper per keystroke.
+    function filterRecent(items, limit) {
+        const query = searchInput.text.trim().toLowerCase();
+        if (!query) return items.slice(0, limit);
+        return items.filter(item => [item.title, item.artist, item.album, item.genre]
+            .some(value => value && value.toLowerCase().includes(query))).slice(0, limit);
+    }
+
     spacing: skin.sz(4)
 
     // 1. Gold-pinstriped WINAMP MEDIA LIBRARY header bar
@@ -105,17 +113,8 @@ ColumnLayout {
 
                 onAccepted: {
                     ml.inAlbumDetail = false;
-                    if (ml.activeTab === "recent") {
-                        rootItem.loadRecentLibrary(text);
-                    } else {
-                        rootItem.searchCatalog(text);
-                    }
-                }
-
-                onTextChanged: {
-                    if (ml.activeTab === "recent") {
-                        rootItem.loadRecentLibrary(text);
-                    }
+                    if (ml.activeTab === "recent") rootItem.loadRecentLibrary();
+                    else rootItem.searchCatalog(text);
                 }
             }
 
@@ -137,7 +136,6 @@ ColumnLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         searchInput.text = "";
-                        if (ml.activeTab === "recent") rootItem.loadRecentLibrary("");
                     }
                 }
             }
@@ -228,7 +226,7 @@ ColumnLayout {
                         ml.activeTab = modelData.id;
                         ml.inAlbumDetail = false;
                         if (modelData.id === "recent") {
-                            rootItem.loadRecentLibrary(searchInput.text);
+                            rootItem.loadRecentLibrary();
                         }
                     }
                 }
@@ -460,7 +458,7 @@ ColumnLayout {
 
             readonly property var albumList: ml.activeTab === "albums"
                 ? (rootItem.searchAlbums || [])
-                : (rootItem.recentAlbums || [])
+                : ml.filterRecent(rootItem.recentAlbums || [], 60)
 
             Text {
                 anchors.centerIn: parent
@@ -580,7 +578,7 @@ ColumnLayout {
 
             readonly property var songList: ml.activeTab === "songs"
                 ? (rootItem.searchSongs || [])
-                : (rootItem.recentSongs || [])
+                : ml.filterRecent(rootItem.recentSongs || [], 100)
 
             // Classic Winamp 2.95 metallic column header strip
             Rectangle {

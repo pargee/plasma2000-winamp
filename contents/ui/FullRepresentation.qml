@@ -462,7 +462,7 @@ Item {
                                 id: mlMouse; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     deck.showMediaLibrary = !deck.showMediaLibrary;
-                                    if (deck.showMediaLibrary) rootItem.loadRecentLibrary("");
+                                    if (deck.showMediaLibrary) rootItem.loadRecentLibrary();
                                 }
                             }
                         }

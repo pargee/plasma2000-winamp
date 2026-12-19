@@ -13,6 +13,7 @@ Subcommands:
 from __future__ import annotations
 
 import concurrent.futures
+import fcntl
 import json
 import os
 import re
@@ -21,6 +22,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -77,14 +79,20 @@ def _load_lib() -> dict[str, Any]:
     return {"songs": [], "albums": []}
 
 
+@contextmanager
+def _library_writer():
+    # Queue refreshes and pin clicks run in separate helpers. Lock a stable
+    # sibling file across the whole read/modify/replace cycle.
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with LIB_FILE.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def _save_lib(data: dict[str, Any]) -> None:
-    try:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = LIB_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-        tmp.replace(LIB_FILE)
-    except Exception:
-        pass
+    tmp = LIB_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(LIB_FILE)
 
 
 def _search_entity(term: str, entity: str, limit: int) -> list[dict[str, Any]]:
@@ -242,6 +250,7 @@ def cmd_open(url: str, hint: str = "") -> int:
     return 0 if proc.returncode == 0 else 1
 
 
+@_library_writer()
 def record_history_item(item: dict[str, Any], deduplicate: bool = False) -> bool:
     title = str(item.get("title") or "").strip()
     artist = str(item.get("artist") or "").strip()
@@ -325,7 +334,8 @@ def cmd_history_log(payload_json: str) -> int:
     return 0
 
 
-def cmd_pin_toggle(payload_json: str) -> int:
+@_library_writer()
+def cmd_pin_toggle(payload_json: str, *, full: bool = False) -> int:
     try:
         item = json.loads(payload_json)
     except Exception:
@@ -396,10 +406,10 @@ def cmd_pin_toggle(payload_json: str) -> int:
             )
 
     _save_lib(lib)
-    return cmd_history_list("")
+    return cmd_history_list(full=full)
 
 
-def cmd_history_list(filt: str = "") -> int:
+def cmd_history_list(filt: str = "", *, full: bool = False) -> int:
     lib = _load_lib()
     q = filt.strip().lower()
     songs = lib.get("songs", [])
@@ -424,7 +434,10 @@ def cmd_history_list(filt: str = "") -> int:
     songs.sort(key=lambda s: (0 if s.get("pinned") else 1, -float(s.get("lastPlayed") or 0)))
     albums.sort(key=lambda a: (0 if a.get("pinned") else 1, -float(a.get("lastPlayed") or 0)))
 
-    print(json.dumps({"ok": True, "songs": songs[:100], "albums": albums[:60]}, separators=(",", ":")))
+    # The widget filters the full cache locally before applying the display limits.
+    if not full:
+        songs, albums = songs[:100], albums[:60]
+    print(json.dumps({"ok": True, "songs": songs, "albums": albums}, separators=(",", ":")))
     return 0
 
 
