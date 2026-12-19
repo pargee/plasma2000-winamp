@@ -73,7 +73,6 @@ PlasmoidItem {
     property string trackGenre: ""
     property int trackNumber: 0
     property string trackAppleUrl: ""
-    property string _lastLoggedKey: ""
 
     property bool showRemaining: false
     property real trackPosition: 0
@@ -100,8 +99,6 @@ PlasmoidItem {
     property var recentSongs: []
     property var selectedAlbum: null
     property var selectedAlbumTracks: []
-
-    property int _cmdSeq: 0
 
     readonly property string fftUrl: "http://127.0.0.1:18975/fft"
     readonly property string fftScriptPath: {
@@ -253,8 +250,7 @@ PlasmoidItem {
     }
 
     function runShell(cmd) {
-        _cmdSeq += 1;
-        execSource.connectSource(cmd + " #seq=" + _cmdSeq);
+        if (execSource.connectedSources.indexOf(cmd) === -1) execSource.connectSource(cmd);
     }
 
     // Reliably activate/unminimize Sidra (or current player) on Wayland via Plasma TasksModel,
@@ -303,16 +299,15 @@ PlasmoidItem {
             return;
         }
         queueLoading = true;
-        _cmdSeq += 1;
         var hint = String(player.identity || "sidra").toLowerCase();
-        var cmd = "python3 " + shellQuote(tracklistScriptPath) + " list " + shellQuote(hint) + " #qlist=" + _cmdSeq;
-        queueSource.connectSource(cmd);
+        var cmd = "timeout -k 2 10 python3 " + shellQuote(tracklistScriptPath) + " list " + shellQuote(hint);
+        if (queueSource.connectedSources.indexOf(cmd) === -1) queueSource.connectSource(cmd);
     }
 
     function jumpToTrack(trackId) {
         if (!trackId) return;
         var hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
-        runShell("python3 " + shellQuote(tracklistScriptPath) + " goto " + shellQuote(trackId) + " " + shellQuote(hint));
+        runShell("timeout -k 2 10 python3 " + shellQuote(tracklistScriptPath) + " goto " + shellQuote(trackId) + " " + shellQuote(hint));
         queueSyncDelay.restart();
     }
 
@@ -328,9 +323,8 @@ PlasmoidItem {
         var q = String(query || "").trim();
         if (!q) return;
         mlLoading = true;
-        _cmdSeq += 1;
-        var cmd = "python3 " + shellQuote(libraryScriptPath) + " search " + shellQuote(q) + " #mlsearch=" + _cmdSeq;
-        mlSearchSource.connectSource(cmd);
+        var cmd = "timeout -k 2 15 python3 " + shellQuote(libraryScriptPath) + " search " + shellQuote(q);
+        if (mlSearchSource.connectedSources.indexOf(cmd) === -1) mlSearchSource.connectSource(cmd);
     }
 
     function inspectAlbum(albumObj) {
@@ -338,31 +332,21 @@ PlasmoidItem {
         selectedAlbum = albumObj;
         selectedAlbumTracks = [];
         mlLoading = true;
-        _cmdSeq += 1;
-        var cmd = "python3 " + shellQuote(libraryScriptPath) + " album " + shellQuote(albumObj.id) + " #mlalbum=" + _cmdSeq;
-        mlAlbumSource.connectSource(cmd);
+        var cmd = "timeout -k 2 15 python3 " + shellQuote(libraryScriptPath) + " album " + shellQuote(albumObj.id);
+        if (mlAlbumSource.connectedSources.indexOf(cmd) === -1) mlAlbumSource.connectSource(cmd);
     }
 
     function openAppleUrl(url) {
         if (!url) return;
         var hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
-        runShell("python3 " + shellQuote(libraryScriptPath) + " open " + shellQuote(url) + " " + shellQuote(hint));
+        runShell("timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " open " + shellQuote(url) + " " + shellQuote(hint));
         queueSyncDelay.restart();
     }
 
     function loadRecentLibrary(filterText) {
-        _cmdSeq += 1;
         var f = String(filterText || "").trim();
-        var cmd = "python3 " + shellQuote(libraryScriptPath) + " history-list " + shellQuote(f) + " #mlhist=" + _cmdSeq;
-        mlHistorySource.connectSource(cmd);
-    }
-
-    function _logCurrentTrack(metaObj) {
-        if (!metaObj || !metaObj.title) return;
-        var key = (metaObj.artist || "") + "||" + metaObj.title;
-        if (key === _lastLoggedKey) return;
-        _lastLoggedKey = key;
-        runShell("python3 " + shellQuote(libraryScriptPath) + " history-log " + shellQuote(JSON.stringify(metaObj)));
+        var cmd = "timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " history-list " + shellQuote(f);
+        if (mlHistorySource.connectedSources.indexOf(cmd) === -1) mlHistorySource.connectSource(cmd);
     }
 
     // Reactive pinned-status helpers so ★ Pin buttons reflect live state immediately
@@ -389,15 +373,15 @@ PlasmoidItem {
     function togglePinSong(songObj) {
         if (!songObj || !songObj.title) return;
         var payload = Object.assign({ kind: "song" }, songObj);
-        _cmdSeq += 1;
-        mlHistorySource.connectSource("python3 " + shellQuote(libraryScriptPath) + " pin-toggle " + shellQuote(JSON.stringify(payload)) + " #mlpin=" + _cmdSeq);
+        var cmd = "timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " pin-toggle " + shellQuote(JSON.stringify(payload));
+        if (mlHistorySource.connectedSources.indexOf(cmd) === -1) mlHistorySource.connectSource(cmd);
     }
 
     function togglePinAlbum(albumObj) {
         if (!albumObj || !albumObj.album) return;
         var payload = Object.assign({ kind: "album" }, albumObj);
-        _cmdSeq += 1;
-        mlHistorySource.connectSource("python3 " + shellQuote(libraryScriptPath) + " pin-toggle " + shellQuote(JSON.stringify(payload)) + " #mlpin=" + _cmdSeq);
+        var cmd = "timeout -k 2 10 python3 " + shellQuote(libraryScriptPath) + " pin-toggle " + shellQuote(JSON.stringify(payload));
+        if (mlHistorySource.connectedSources.indexOf(cmd) === -1) mlHistorySource.connectSource(cmd);
     }
 
     // --- Live PipeWire FFT Visualizer (Loopback HTTP) ---
@@ -506,9 +490,6 @@ PlasmoidItem {
                 root.trackGenre = cm.genre || "";
                 root.trackNumber = cm.trackNumber || 0;
                 root.trackAppleUrl = cm.appleUrl || "";
-                if (cm.title) {
-                    root._logCurrentTrack(cm);
-                }
             } catch (e) {}
         }
     }

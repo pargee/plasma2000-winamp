@@ -242,23 +242,22 @@ def cmd_open(url: str, hint: str = "") -> int:
     return 0 if proc.returncode == 0 else 1
 
 
-def cmd_history_log(payload_json: str) -> int:
-    try:
-        item = json.loads(payload_json)
-    except Exception:
-        return 1
+def record_history_item(item: dict[str, Any], deduplicate: bool = False) -> bool:
     title = str(item.get("title") or "").strip()
     artist = str(item.get("artist") or "").strip()
     album = str(item.get("album") or "").strip()
     apple_url = _clean_apple_url(item.get("appleUrl") or "")
     if not title:
-        return 0
+        return False
 
     now = round(time.time(), 1)
     lib = _load_lib()
 
     # Upsert song
     s_key = f"{artist.lower()}||{title.lower()}"
+    if deduplicate and lib.get("lastLoggedKey") == s_key:
+        return False
+    lib["lastLoggedKey"] = s_key
     songs: list[dict[str, Any]] = lib["songs"]
     existing = next((s for s in songs if s.get("key") == s_key), None)
     pinned = existing.get("pinned", False) if existing else False
@@ -313,6 +312,15 @@ def cmd_history_log(payload_json: str) -> int:
         lib["albums"] = pinned_a + unpinned_a
 
     _save_lib(lib)
+    return True
+
+
+def cmd_history_log(payload_json: str) -> int:
+    try:
+        item = json.loads(payload_json)
+    except Exception:
+        return 1
+    record_history_item(item, deduplicate=False)
     print(json.dumps({"ok": True}))
     return 0
 

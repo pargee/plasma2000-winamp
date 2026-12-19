@@ -124,6 +124,13 @@ def cmd_list(hint: str = "") -> int:
             "artUrl": str(_extract_val(md, "mpris:artUrl", "")),
             "lengthText": _fmt_sec(round(cur_len_us / 1_000_000)) if cur_len_us > 0 else "",
         }
+        if cur_info.get("title"):
+            try:
+                import library
+
+                library.record_history_item(cur_info, deduplicate=True)
+            except Exception:
+                pass
 
     # Fetch track metadata in batches of 40
     all_meta: list[dict[str, Any]] = []
