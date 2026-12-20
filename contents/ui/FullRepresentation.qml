@@ -317,7 +317,7 @@ Item {
 
                             Timer {
                                 interval: 45
-                                running: marqueeClip.needsScroll && deck.visible
+                                running: rootItem.isPlaying && marqueeClip.needsScroll && deck.visible
                                 repeat: true
                                 onTriggered: {
                                     marqueeClip.scrollOffset += 1.25;
@@ -774,11 +774,19 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                         visible: deck.filteredQueue.length === 0
-                        text: (rootItem.queueTracks || []).length > 0
-                            ? "No queued tracks match \"" + deck.queueFilter + "\""
-                            : (rootItem.queueSupported
-                                ? "Queue is empty — play an album or playlist in " + rootItem.playerIdentity
-                                : "Current player does not expose an MPRIS TrackList queue")
+                        text: {
+                            if (rootItem.queueTracks.length)
+                                return "No queued tracks match \"" + deck.queueFilter + "\"";
+                            const source = rootItem.player;
+                            if (!source) return "Open a music player to see its playlist.";
+                            if (rootItem.queueLoading) return "Loading playlist…";
+                            if (rootItem.queueSupported)
+                                return "Play an album or playlist in " + rootItem.playerIdentity + ".";
+                            if (source.hasTrackList)
+                                return "Couldn’t load the playlist from " + rootItem.playerIdentity + ". Click refresh to retry.";
+                            return rootItem.playerIdentity + " doesn’t share a playlist."
+                                + (rootItem.canCyclePlayer ? " Right-click " + rootItem.playerShortName + " to switch players." : "");
+                        }
                         font.family: skin.monoFont
                         font.pixelSize: skin.fs(10)
                         color: skin.lcdTextDim

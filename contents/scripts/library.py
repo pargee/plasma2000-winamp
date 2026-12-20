@@ -26,6 +26,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from player_bus import find_player_bus
+
 CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "org.plasma2000.winamp"
 LIB_FILE = CACHE_DIR / "library.json"
 MAX_RECENT_SONGS = 150
@@ -216,26 +218,8 @@ def cmd_album(collection_id: str) -> int:
     return 0
 
 
-def _find_player_bus(hint: str = "") -> str | None:
-    proc = subprocess.run(["busctl", "--user", "list", "--no-legend"], capture_output=True, text=True, timeout=4, check=False)
-    if proc.returncode != 0:
-        return None
-    buses = [line.split()[0] for line in proc.stdout.splitlines() if line.split() and line.split()[0].startswith("org.mpris.MediaPlayer2.")]
-    if not buses:
-        return None
-    low = hint.strip().lower()
-    if low:
-        for b in buses:
-            if low in b.lower():
-                return b
-    for b in buses:
-        if "sidra" in b.lower():
-            return b
-    return buses[0]
-
-
 def cmd_open(url: str, hint: str = "") -> int:
-    bus = _find_player_bus(hint)
+    bus = find_player_bus(hint)
     if not bus or not url:
         print(json.dumps({"ok": False, "error": "No MPRIS player active"}))
         return 1

@@ -20,8 +20,9 @@ Works out of the box with **[Sidra](https://github.com/wimpysworld/sidra)** (App
   - Captures live desktop audio from `@DEFAULT_MONITOR@` via `parec` + NumPy FFT to render classic 19-band green→yellow→red segmented spectrum bars with falling peak caps.
   - Click directly on the visualizer box to cycle **Spectrum Bars → Oscilloscope Waveform → Off**.
   - Runs only while audio is actively playing and auto-exits via heartbeat when paused or closed (zero orphan background processes).
-- **Multi-Player MPRIS2 Support:**
-  - Native Plasma 6 `Mpris2Model` control—click the top-right player pill (`SIDRA`, `FFOX`, `SPOT`, etc.) to cycle active players, or click `⏏` to focus your player (or launch `sidra` if none is open).
+- **Automatic player selection**
+  - When several apps are playing, Winamp prefers one that shares a playlist. A looping browser video can keep playing alongside Sidra without taking over the clock or queue. Right-click the player badge to switch players. Cycling through the list returns to automatic selection.
+  - After wake, Winamp asks the selected player for its current position and playlist.
 - **Three Built-In Skins + HiDPI Scale:**
   - **Winamp 2.x Classic** (dark metallic base skin)
   - **Plasma2000** (Windows 2000 `#D4D0C8` putty chrome + `#0A246A → #A6CAF0` titlebar)

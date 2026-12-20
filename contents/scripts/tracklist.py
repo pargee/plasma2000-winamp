@@ -13,6 +13,8 @@ import subprocess
 import sys
 from typing import Any
 
+from player_bus import find_player_bus
+
 OBJ_PATH = "/org/mpris/MediaPlayer2"
 IFACE_PLAYER = "org.mpris.MediaPlayer2.Player"
 IFACE_TRACKLIST = "org.mpris.MediaPlayer2.TrackList"
@@ -32,36 +34,6 @@ def _run_busctl(args: list[str]) -> Any:
         return json.loads(proc.stdout)
     except Exception:
         return None
-
-
-def _find_player_bus(hint: str = "") -> str | None:
-    proc = subprocess.run(
-        ["busctl", "--user", "list", "--no-legend"],
-        capture_output=True,
-        text=True,
-        timeout=4,
-        check=False,
-    )
-    if proc.returncode != 0:
-        return None
-    buses: list[str] = []
-    for line in proc.stdout.splitlines():
-        parts = line.split()
-        if parts and parts[0].startswith("org.mpris.MediaPlayer2."):
-            buses.append(parts[0])
-    if not buses:
-        return None
-
-    low_hint = hint.strip().lower()
-    if low_hint:
-        for b in buses:
-            if low_hint in b.lower():
-                return b
-    # Prefer sidra if present, otherwise first available MPRIS player
-    for b in buses:
-        if "sidra" in b.lower():
-            return b
-    return buses[0]
 
 
 def _fmt_sec(sec: int) -> str:
@@ -84,7 +56,7 @@ def _extract_val(meta: dict[str, Any], key: str, default: Any = "") -> Any:
 
 
 def cmd_list(hint: str = "") -> int:
-    bus = _find_player_bus(hint)
+    bus = find_player_bus(hint)
     if not bus:
         print(json.dumps({"supported": False, "bus": "", "tracks": [], "totalText": "0:00"}))
         return 0
@@ -184,7 +156,7 @@ def cmd_list(hint: str = "") -> int:
 
 
 def cmd_goto(track_id: str, hint: str = "") -> int:
-    bus = _find_player_bus(hint)
+    bus = find_player_bus(hint)
     if not bus or not track_id:
         print(json.dumps({"ok": False}))
         return 1

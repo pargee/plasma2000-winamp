@@ -3,6 +3,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.private.mpris as Mpris
+import org.kde.plasma.private.sessions as Sessions
 import org.kde.taskmanager as TaskManager
 
 PlasmoidItem {
@@ -29,13 +30,25 @@ PlasmoidItem {
         id: mpris2
     }
 
+    PlayerSelection {
+        id: selection
+        model: mpris2
+        playingStatus: Mpris.PlaybackStatus.Playing
+    }
+
+    Sessions.SessionManagement {
+        // Allow the players to publish their new state after resume.
+        onResumingFromSuspend: queueSyncDelay.restart()
+    }
+
     // Native Plasma 6 TasksModel for genuine Wayland window activation (brings Sidra to front!)
     TaskManager.TasksModel {
         id: tasksModel
         groupMode: TaskManager.TasksModel.GroupDisabled
     }
 
-    readonly property var player: mpris2.currentPlayer
+    readonly property var player: selection.player
+    readonly property bool canCyclePlayer: selection.count > 1
     readonly property bool hasPlayer: player !== null && player !== undefined
     readonly property bool isPlaying: hasPlayer && player.playbackStatus === Mpris.PlaybackStatus.Playing
     readonly property bool isPaused: hasPlayer && player.playbackStatus === Mpris.PlaybackStatus.Paused
@@ -152,6 +165,9 @@ PlasmoidItem {
             root.refreshQueue();
             root.updateTooltip();
         }
+        function onHasTrackListChanged() {
+            root.refreshQueue();
+        }
     }
 
     onPlayerChanged: {
@@ -223,12 +239,7 @@ PlasmoidItem {
     }
 
     function cyclePlayer() {
-        var count = mpris2.rowCount();
-        if (count <= 1) {
-            raiseOrLaunchPlayer();
-            return;
-        }
-        mpris2.currentIndex = (mpris2.currentIndex + 1) % count;
+        if (!selection.cycle()) raiseOrLaunchPlayer();
     }
 
     function cycleVisMode() {
@@ -285,25 +296,26 @@ PlasmoidItem {
 
     // --- MPRIS2 TrackList Queue + Extended Metadata ---
     function refreshQueue() {
-        if (!hasPlayer) {
+        if (!player || !player.hasTrackList) {
             queue.reset();
             return;
         }
-        const hint = String(player.identity || "sidra").toLowerCase();
-        queue.submit({ action: "list", hint });
+        queue.submit({ action: "list", hint: selection.hint });
     }
 
     function jumpToTrack(trackId) {
-        if (!trackId) return;
-        var hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
-        playRequest.submit({ action: "goto", track: trackId, hint });
+        if (!trackId || !player?.hasTrackList) return;
+        playRequest.submit({ action: "goto", track: trackId, hint: selection.hint });
     }
 
     Timer {
         id: queueSyncDelay
         interval: 650
         repeat: false
-        onTriggered: root.refreshQueue()
+        onTriggered: {
+            if (root.player) root.player.updatePosition();
+            root.refreshQueue();
+        }
     }
 
     // --- Winamp 2.95 Media Library (Apple Music Search + Album Lookup + Recent/Pinned) ---
@@ -322,8 +334,7 @@ PlasmoidItem {
 
     function openAppleUrl(url) {
         if (!url) return;
-        const hint = hasPlayer ? String(player.identity || "sidra").toLowerCase() : "sidra";
-        playRequest.submit({ action: "open", url, hint });
+        playRequest.submit({ action: "open", url, hint: selection.hint });
     }
 
     function loadRecentLibrary() {
